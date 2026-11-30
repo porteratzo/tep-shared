@@ -101,7 +101,8 @@ its placeholder passwords exist only to exercise `warn_insecure_defaults()`.
 
 ## Releasing
 
-Releases are git tags (`v0.1.0`, ...). Bump `version` in `pyproject.toml`, tag the commit, and consumers pin the tag.
+Releases are git tags (`v0.1.0`, ...). Bump `version` in `pyproject.toml` and merge it to `main`: once the checks pass,
+CI's `tag` job publishes `v<version>` on that commit (it does nothing if the tag already exists). Consumers pin the tag.
 CI runs lint, mypy and the tests on every push and pull request.
 
 ## License

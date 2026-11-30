@@ -33,3 +33,31 @@ jobs:
         run: mypy src/shared
       - name: Tests with coverage floor
         run: pytest --cov --cov-report=term-missing
+
+  tag:
+    needs: [check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag the release
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version '$version' in pyproject.toml is not X.Y.Z"
+            exit 1
+          fi
+          tag="v$version"
+          git fetch --tags --quiet
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "$tag already exists at $(git rev-parse --short "$tag^{commit}"); leaving it alone."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "${GITHUB_REPOSITORY#*/} $version" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          echo "Published $tag at $(git rev-parse --short "$GITHUB_SHA")."
