@@ -17,9 +17,12 @@ Wire format (Redis stream fields, all values bytes):
 ``shape``             ``"h,w,c"`` of the *source* frame before JPEG encoding
 ``encoding``          ``jpeg``
 ``is_fallback``       ``1`` for the broker's synthetic "CAMERA OFFLINE" placeholder, else ``0``
+``capture_timestamp`` optional: UTC ISO-8601 time the *device* captured the frame (``timestamp`` is
+                      when the broker published it). Absent for fallback frames and older brokers.
 ====================  =======================================================================
 
-Consumers must treat a missing ``is_fallback`` as ``0`` (older brokers did not send it).
+Consumers must treat a missing ``is_fallback`` as ``0`` (older brokers did not send it), and a missing
+``capture_timestamp`` as "unknown" (decoded as ``""``).
 
 Versioning (``WIRE_FORMAT_VERSION``)
 ------------------------------------
@@ -40,6 +43,8 @@ Changelog:
 
 * **1**: the eight fields above. ``is_fallback`` was added after the first brokers, so it is read as
   optional; every other field is always sent.
+* **1** (compatible addition, tep-shared 0.3.0): optional ``capture_timestamp``. Sent only when the
+  producer knows the device capture time; omitted otherwise.
 """
 
 from datetime import datetime, timezone
@@ -62,6 +67,7 @@ class CameraFrameMessage(TypedDict):
     shape: Optional[Tuple[int, int, int]]
     encoding: str
     is_fallback: bool
+    capture_timestamp: str  # "" when the producer did not send it
 
 
 def encode_frame_message(
@@ -74,12 +80,17 @@ def encode_frame_message(
     is_fallback: bool = False,
     encoding: str = SUPPORTED_ENCODING,
     timestamp: Optional[str] = None,
+    capture_timestamp: Optional[str] = None,
 ) -> Dict[str, bytes]:
-    """Build the field dict to ``XADD``. ``timestamp`` defaults to now (UTC ISO-8601)."""
+    """Build the field dict to ``XADD``. ``timestamp`` defaults to now (UTC ISO-8601).
+
+    ``capture_timestamp`` (UTC ISO-8601, the device's capture time) is added only when given, so a
+    producer that does not know it sends exactly the original eight fields.
+    """
     if timestamp is None:
         timestamp = datetime.now(timezone.utc).isoformat()
     height, width, channels = shape
-    return {
+    fields: Dict[str, bytes] = {
         "camera_id": camera_id.encode("utf-8"),
         "cam_type": cam_type.encode("utf-8"),
         "output_type": output_type.encode("utf-8"),
@@ -89,6 +100,9 @@ def encode_frame_message(
         "encoding": encoding.encode("utf-8"),
         "is_fallback": b"1" if is_fallback else b"0",
     }
+    if capture_timestamp is not None:
+        fields["capture_timestamp"] = capture_timestamp.encode("utf-8")
+    return fields
 
 
 def _parse_shape(raw: bytes) -> Optional[Tuple[int, int, int]]:
@@ -121,6 +135,7 @@ def decode_frame_message(data: Union[Mapping[bytes, bytes], Mapping[str, bytes]]
         shape=_parse_shape(fields.get("shape", b"")),
         encoding=fields.get("encoding", b"jpeg").decode("utf-8"),
         is_fallback=fields.get("is_fallback", b"0") == b"1",
+        capture_timestamp=fields.get("capture_timestamp", b"").decode("utf-8"),
     )
 
 
@@ -134,7 +149,8 @@ def is_inspectable_frame(message: CameraFrameMessage) -> bool:
 
 
 def parse_frame_timestamp(raw: str) -> Optional[datetime]:
-    """Parse a message's ISO-8601 ``timestamp`` to an aware UTC datetime; ``None`` if absent/invalid.
+    """Parse a message's ISO-8601 ``timestamp`` (or ``capture_timestamp``)
+    to an aware UTC datetime; ``None`` if absent/invalid.
 
     A naive timestamp is read as UTC, which is what the broker writes.
     """
