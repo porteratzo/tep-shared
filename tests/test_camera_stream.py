@@ -7,6 +7,7 @@ from shared.core.camera_stream import (
     decode_frame_message,
     encode_frame_message,
     is_inspectable_frame,
+    parse_frame_timestamp,
 )
 
 pytestmark = pytest.mark.unit
@@ -56,6 +57,7 @@ def test_round_trip_through_bytes_keys() -> None:
         shape=(48, 64, 3),
         encoding="jpeg",
         is_fallback=True,
+        capture_timestamp="",
     )
 
 
@@ -135,3 +137,18 @@ def test_decoder_ignores_fields_it_does_not_know() -> None:
     message = decode_frame_message(fields)
     assert message["camera_id"] == "camera_1" and message["frame"] == JPEG
     assert "added_in_a_later_release" not in message
+
+
+def test_capture_timestamp_is_optional_and_round_trips() -> None:
+    assert "capture_timestamp" not in _encode()  # unchanged eight fields when not given
+    ts = "2026-10-11T23:59:59.950000+00:00"
+    fields = _encode(capture_timestamp=ts)
+    assert fields["capture_timestamp"] == ts.encode()
+    msg = decode_frame_message(_as_wire(fields))
+    assert msg["capture_timestamp"] == ts
+    assert parse_frame_timestamp(msg["capture_timestamp"]) < parse_frame_timestamp(msg["timestamp"])
+
+
+def test_missing_capture_timestamp_decodes_empty() -> None:
+    msg = decode_frame_message(_as_wire(_encode()))
+    assert msg["capture_timestamp"] == "" and parse_frame_timestamp(msg["capture_timestamp"]) is None
