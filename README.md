@@ -11,7 +11,7 @@ It is a plain library, not a service: no entry point, no HTTP API, no tables, an
 Pin a release tag (the package is not published on PyPI):
 
 ```bash
-pip install "tep-shared @ git+https://github.com/porteratzo/tep-shared.git@v0.1.0"
+pip install "tep-shared @ git+https://github.com/porteratzo/tep-shared.git@vX.Y.Z"   # a published tag, e.g. v0.3.0
 ```
 
 The core needs only `omegaconf` and `python-dotenv`. Anything heavier is an extra; install the ones for the
@@ -101,7 +101,7 @@ its placeholder passwords exist only to exercise `warn_insecure_defaults()`.
 
 ## Releasing
 
-Releases are git tags (`v0.1.0`, ...). Bump `version` in `pyproject.toml` and merge it to `main`: once the checks pass,
+Releases are git tags (`v0.3.0`, ...). Bump `version` in `pyproject.toml` and merge it to `main`: once the checks pass,
 CI's `tag` job publishes `v<version>` on that commit (it does nothing if the tag already exists). Consumers pin the tag.
 CI runs lint, mypy and the tests on every push and pull request.
 
