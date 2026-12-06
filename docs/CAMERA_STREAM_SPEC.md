@@ -133,7 +133,9 @@ Readers use `shared.camera_service.CameraServiceClient`; no other code builds th
 | `near(camera_id, t, tolerance)` | `XREVRANGE` in pages of 4, newest first | stops once `capture_timestamp < t - tolerance`; returns the entry closest to `t` within tolerance, else none |
 | `live(camera_ids, last_ids, block_ms)` | `XREAD BLOCK` | for viewers |
 
-Every read has a `COUNT` bound and a socket timeout. Readers judge freshness on `capture_timestamp`
+Every read has a `COUNT` bound and a socket timeout, and fails fast while Redis is down: the client makes one
+immediate retry (for a pooled connection a Redis restart left stale), never a backoff loop, and raises
+`FrameStoreError`. The older `get_frame*` / `list_camera_ids` methods return empty values instead, as before. Readers judge freshness on `capture_timestamp`
 (`now - capture_timestamp <= max_age`), never on read time. Real-time readers never use consumer groups; a
 history service may create its own group on the streams, and must keep up or accept that trimmed entries are
 gone.
@@ -198,6 +200,8 @@ Changelog:
 
 `tests/contract/` in tep-shared runs against a real Redis (`REDIS_URL`, a CI service container) and covers:
 the newest frame of a 1 fps camera beside a 30 fps one, `near()` by capture time, heartbeat expiry, a broker
-restart, Redis down and back, a full Redis, a capture clock jump, and fallback to wire format 1. Every
+restart, Redis down and back, a full Redis, a capture clock jump, `live()`, and fallback to wire format 1.
+Without `REDIS_URL` the same tests run against fakeredis for local convenience (the `real_redis` ones are
+skipped); only the real-Redis run counts as conformance. Every
 repository that reads or writes frames (tep-shared, mydepthai, full_tep, pipeline_editor; Q-S4 A) runs it in
 CI. A new reader adds it.
