@@ -10,7 +10,7 @@ import pytest
 
 from shared.camera_service import FrameStoreError
 from shared.core.camera_stream import encode_frame_message, frames_key
-from shared.frame_stream import FrameStreamWriter
+from shared.core.frame_stream import FrameStreamWriter
 
 T0 = datetime(2026, 12, 6, 10, 0, 0, tzinfo=timezone.utc)
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64

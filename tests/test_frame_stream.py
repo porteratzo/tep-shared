@@ -21,7 +21,7 @@ from shared.core.camera_stream import (
     validate_name,
 )
 from shared.core.config_loader import ConfigError, ConfigLoader
-from shared.frame_stream import FrameStreamWriter
+from shared.core.frame_stream import FrameStreamWriter
 
 pytestmark = pytest.mark.unit
 
