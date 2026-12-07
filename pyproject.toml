@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tep-shared"
-version = "0.3.0"
+version = "0.4.0"
 description = "Small shared utilities: hierarchical config loading, logging, HTTP and wire helpers"
 readme = "README.md"
 license = "MIT"
@@ -34,6 +34,7 @@ dev = [
     "tep-shared[flask,db,redis]",
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
+    "fakeredis>=2.20.0",
     "black>=23.0.0",
     "flake8>=6.0.0",
     "mypy>=1.0.0",

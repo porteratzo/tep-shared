@@ -72,6 +72,16 @@ class RedisStreamConfig(TypedDict):
     maxlen: int
 
 
+class FrameStreamConfig(TypedDict):
+    """``redis.frames`` (docs/CAMERA_STREAM_SPEC.md section 11)."""
+
+    prefix: str
+    buffer_seconds: float
+    max_frame_bytes: int
+    legacy_stream: bool
+    camera_buffer_seconds: Dict[str, float]
+
+
 class AuthConfig(TypedDict):
     maintenance_password: str
     admin_password: str
@@ -299,6 +309,40 @@ class ConfigLoader:
             "block_ms": self.get(f"{base_path}.block_ms", 1000),
             "consumer_group": self.get(f"{base_path}.consumer_group", f"{stream_name}_group"),
             "maxlen": int(self.get(f"{base_path}.maxlen", 100)),
+        }
+
+    def get_frame_stream_config(self) -> FrameStreamConfig:
+        """Per-camera frame stream settings (``redis.frames``), with the spec's defaults.
+
+        Raises :class:`ConfigError` for a value the frame layer can't run with (a non-positive buffer,
+        a malformed prefix), so a bad config stops the service at start instead of dropping frames later.
+        """
+        prefix = str(self.get("redis.frames.prefix", "") or "")
+        if prefix and not re.fullmatch(r"[A-Za-z0-9_.:-]+", prefix):
+            raise ConfigError(f"redis.frames.prefix {prefix!r} may only hold letters, digits and _ . : -")
+        buffer_seconds = float(self.get("redis.frames.buffer_seconds", 5.0))
+        max_frame_bytes = int(self.get("redis.frames.max_frame_bytes", 8 * 1024 * 1024))
+        if buffer_seconds <= 0 or max_frame_bytes <= 0:
+            raise ConfigError("redis.frames.buffer_seconds and max_frame_bytes must be positive")
+        overrides: Dict[str, float] = {}
+        cameras = self.get("redis.frames.cameras", None)
+        if isinstance(cameras, DictConfig):
+            cameras = OmegaConf.to_container(cameras, resolve=True)
+        for camera_id, settings in (cameras or {}).items():
+            if isinstance(settings, dict) and settings.get("buffer_seconds") is not None:
+                seconds = float(settings["buffer_seconds"])
+                if seconds <= 0:
+                    raise ConfigError(f"redis.frames.cameras.{camera_id}.buffer_seconds must be positive")
+                overrides[str(camera_id)] = seconds
+        legacy = self.get("redis.frames.legacy_stream", True)
+        if isinstance(legacy, str):
+            legacy = legacy.strip().lower() in ("1", "true", "yes", "on")
+        return {
+            "prefix": prefix,
+            "buffer_seconds": buffer_seconds,
+            "max_frame_bytes": max_frame_bytes,
+            "legacy_stream": bool(legacy),
+            "camera_buffer_seconds": overrides,
         }
 
     def get_service_url(self, service_name: str) -> str:
