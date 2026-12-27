@@ -40,7 +40,8 @@ modules you import:
 - **API envelope** ([`core/api_response.py`](src/shared/core/api_response.py)) — `success_response` / `error_response`,
   the `{"success": bool, "data": ..., "error": ...}` shape.
 - **Engine and session helpers** ([`core/db.py`](src/shared/core/db.py)) — `make_engine` (SQLite WAL, busy timeout,
-  foreign keys) and `session_scope` (open, roll back on error, always close). No tables.
+  foreign keys, a warning when a write takes over 1 s) and `session_scope` (open, roll back on error, always close).
+  No tables.
 - **Auth** ([`core/auth.py`](src/shared/core/auth.py)) — config-password and signed-session-cookie role checks for Flask apps.
 - **Other helpers** — `reconnect.py` (`ReconnectBackoff`), `http_utils.py`, `image_paths.py`, `camera_stream.py`,
   and `camera_service.py`.

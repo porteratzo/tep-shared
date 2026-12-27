@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tep-shared"
-version = "0.4.0"
+version = "0.4.1"
 description = "Small shared utilities: hierarchical config loading, logging, HTTP and wire helpers"
 readme = "README.md"
 license = "MIT"

@@ -13,7 +13,8 @@ much ceremony:
   `{"success": bool, "data": ..., "error": ...}` envelope.
 - **[`http_utils.py`](src/shared/core/http_utils.py)** — `correlation_headers()`, which reads the current request's
   correlation ID back out of `request_id_var` so an outbound HTTP call can propagate it.
-- **[`db.py`](src/shared/core/db.py)** — `make_engine` (SQLite WAL mode, busy timeout, foreign keys) and `session_scope`
+- **[`db.py`](src/shared/core/db.py)** — `make_engine` (SQLite WAL mode, busy timeout, foreign keys, a warning
+  naming the first statement of any write that takes over 1 s) and `session_scope`
   (open / rollback-on-error / close). No tables: the package never defines a schema.
 - **[`paths.py`](src/shared/core/paths.py)** — `resolve_project_root()`: the `root=` argument, then `TEP_PROJECT_ROOT`, then an
   editable-checkout fallback, else `ProjectRootError`; never the current directory.
