@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional, TypedDict, cast
 from dotenv import load_dotenv
 from omegaconf import DictConfig, OmegaConf
 
+from shared.core import settings_report
 from shared.core.paths import resolve_project_root
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,16 @@ _LEGACY_SERVICE_KEYS = {"pipeline_editor": "pipeline_maker"}
 
 class ConfigError(RuntimeError):
     """A required configuration value is missing."""
+
+
+CONFIG_FILES = (
+    "database.yaml",
+    "redis.yaml",
+    "services.yaml",
+    "plc.yaml",
+    "storage.yaml",
+    "pipeline.yaml",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -217,17 +228,8 @@ class ConfigLoader:
             return self._config
 
         # Load all YAML files in config directory
-        config_files = [
-            "database.yaml",
-            "redis.yaml",
-            "services.yaml",
-            "plc.yaml",
-            "storage.yaml",
-            "pipeline.yaml",
-        ]
-
         configs = []
-        for filename in config_files:
+        for filename in CONFIG_FILES:
             filepath = self.config_dir / filename
             if filepath.exists():
                 raw = filepath.read_text(encoding="utf-8")
@@ -263,10 +265,75 @@ class ConfigLoader:
             self.load()
 
         assert self._config is not None
+        missing = object()
         try:
-            return OmegaConf.select(self._config, key, default=default)
+            value = OmegaConf.select(self._config, key, default=missing)
         except Exception as e:
             raise ConfigError(f"Config lookup failed for key {key!r}: {e}") from e
+        if value is not missing:
+            return value
+        if isinstance(default, (str, int, float, bool)) and key not in settings_report.RESOLVED:
+            settings_report.RESOLVED[key] = settings_report.Resolution(default, "code default")
+        return default
+
+    def setting(
+        self, key: str, default: Any = None, env: Optional[str] = None, legacy_env: Optional[str] = None
+    ) -> Any:
+        """The value of one setting, by the one rule every service follows.
+
+        The config files decide: a line reads an environment variable only if it says ``${VAR:default}``, and
+        a fixed value wins over the variable (reported as a conflict). ``env`` is used when no config line
+        sets ``key`` (a config/ kept from an older install), then ``default``. ``legacy_env`` is an old
+        variable that no config line reads; while it is set it still wins, with a deprecation warning.
+
+        Returns the value as found (a string from the environment, a YAML type from a file): cast it.
+        """
+        value = self.get(key)
+        empty = value is None or value == ""
+        env_value = os.getenv(env) if env else None
+        _, dotenv = settings_report.read_dotenv()
+        lines = settings_report.raw_lines(self.config_dir, CONFIG_FILES)
+        filename, raw = lines.get(key, ("", None))
+        conflict = None
+
+        old = os.getenv(legacy_env) if legacy_env else None
+        if old:
+            value, source = old, f"{settings_report.env_origin(str(legacy_env), dotenv)} {legacy_env}"
+            conflict = f"{key} = {settings_report.show(key, old)}: deprecated {source} wins; use {env or key}"
+        elif env_value and env in settings_report.references(raw):
+            value, source = env_value, f"{settings_report.env_origin(env, dotenv)} {env}"
+            fallback = settings_report.references(raw)[env]
+            if not settings_report.same(env_value, fallback):
+                conflict = (
+                    f"{key} = {settings_report.show(key, value)}: {source} wins over the default "
+                    f"in {filename}"
+                )
+        elif not empty:
+            source = f"default in {filename}" if settings_report.references(raw) else filename
+            if env_value and not settings_report.same(env_value, value):
+                conflict = (
+                    f"{key} = {settings_report.show(key, value)}: the fixed value in {filename} wins, "
+                    f"{settings_report.env_origin(str(env), dotenv)} {env}="
+                    f"{settings_report.show(key, env_value)} is ignored"
+                )
+        elif env_value:
+            value, source = env_value, f"{settings_report.env_origin(str(env), dotenv)} {env}"
+        else:
+            value, source = default, f"default in {filename}" if filename else "code default"
+            if key not in lines and default not in (None, ""):
+                conflict = (
+                    f"{key} = {settings_report.show(key, default)}: no line in config/ sets it, "
+                    "the code's default applies"
+                )
+        settings_report.RESOLVED[key] = settings_report.Resolution(value, source, conflict)
+        return value
+
+    def log_settings(self) -> None:
+        """Log which source won wherever two disagree, and every setting without secrets.
+
+        Call it once per process, after ``setup_logging``.
+        """
+        settings_report.log_settings(self, CONFIG_FILES)
 
     def get_database_url(self) -> str:
         """Get database URL.

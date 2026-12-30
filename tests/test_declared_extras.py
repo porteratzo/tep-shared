@@ -1,7 +1,7 @@
 """``tep-shared`` declares exactly the third-party packages it imports, split into core and extras.
 
-A library that installs only the core (``omegaconf`` + ``python-dotenv``) must be able to import every
-module it uses; Flask, SQLAlchemy and Redis are extras (``[flask]``, ``[db]``, ``[redis]``). These tests
+A library that installs only the core (``omegaconf``, ``python-dotenv``, ``PyYAML``) must be able to import
+every module it uses; Flask, SQLAlchemy and Redis are extras (``[flask]``, ``[db]``, ``[redis]``). These tests
 fail if a core module starts importing an extra's package at import time, if a package is imported but not
 declared, or if a declared package is no longer used (``pillow`` sat unused in the hard dependencies).
 
@@ -27,11 +27,12 @@ _PKG = _ROOT / "src" / "shared"  # the importable package
 _DIST = {
     "omegaconf": "omegaconf",
     "dotenv": "python-dotenv",
+    "yaml": "pyyaml",
     "flask": "flask",
     "sqlalchemy": "sqlalchemy",
     "redis": "redis",
 }
-_CORE = {"omegaconf", "python-dotenv"}
+_CORE = {"omegaconf", "python-dotenv", "pyyaml"}
 # The extra each non-core module belongs to. Every other module must import core packages only.
 _MODULE_EXTRA = {
     "core/api_response.py": "flask",
