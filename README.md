@@ -53,6 +53,12 @@ For a guided tour of the design see [`LEARNING.md`](LEARNING.md).
 Priority, highest first: environment variables → `.env` file → YAML files in `config/` → in-code defaults.
 YAML values may use `${VAR:default}` placeholders.
 
+A YAML line reads the environment only when it says `${VAR:default}`; a fixed value wins over the variable.
+Code asks for a setting with `cfg.setting(key, default=..., env="VAR")`, which follows the same rule and uses
+`env` only when no line sets `key`. After `setup_logging`, call `cfg.log_settings()` once: one WARNING names
+every place where two sources disagree and which one won, and one INFO record lists every setting and its
+source, with secrets hidden. `config/env_names.yaml` (`VAR: key`) lets it report a variable no line reads.
+
 ```python
 from shared.core.config_loader import ConfigLoader
 
